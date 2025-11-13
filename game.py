@@ -17,50 +17,52 @@ class TextAdventure:
             "location": "forest_entrance",
             "score": 0,
             "attack": 10,
-            "defense": 5
+            "defense": 5,
+            "level": 1,
+            "experience": 0
         }
         
-        # Game world layout with enemies
+        # Add quest items and progression
         self.locations = {
             "forest_entrance": {
-                "description": "You stand at the entrance of a dark forest. Tall trees loom overhead, and a narrow path leads deeper into the woods.",
+                "description": "You stand at the entrance of a dark forest. Tall trees loom overhead, and a narrow path leads deeper into the woods. A faded sign reads: 'Beware of wolves'.",
                 "exits": {"north": "deep_forest", "east": "river_bank"},
                 "items": ["stick"],
                 "enemy": None
             },
             "deep_forest": {
-                "description": "You're in the heart of the forest. The canopy blocks most sunlight, creating an eerie atmosphere.",
+                "description": "You're in the heart of the forest. The canopy blocks most sunlight, creating an eerie atmosphere. You hear distant howls.",
                 "exits": {"south": "forest_entrance", "west": "abandoned_cabin"},
                 "items": ["berries"],
-                "enemy": {"name": "Angry Wolf", "health": 30, "attack": 8, "defense": 3}
+                "enemy": {"name": "Angry Wolf", "health": 30, "attack": 8, "defense": 3, "exp_reward": 15}
             },
             "river_bank": {
-                "description": "A clear river flows gently beside you. The water looks clean and drinkable.",
+                "description": "A clear river flows gently beside you. The water looks clean and drinkable. There's an old fishing rod leaning against a tree.",
                 "exits": {"west": "forest_entrance", "north": "waterfall"},
                 "items": ["fishing_rod"],
                 "enemy": None
             },
             "abandoned_cabin": {
-                "description": "A small, weathered cabin stands before you. The door hangs slightly open.",
+                "description": "A small, weathered cabin stands before you. The door hangs slightly open. Something scuttles inside...",
                 "exits": {"east": "deep_forest"},
-                "items": ["rusty_key"],
-                "enemy": {"name": "Giant Spider", "health": 40, "attack": 12, "defense": 5}
+                "items": ["rusty_key", "old_journal"],
+                "enemy": {"name": "Giant Spider", "health": 40, "attack": 12, "defense": 5, "exp_reward": 25}
             },
             "waterfall": {
-                "description": "A magnificent waterfall cascades into a crystal-clear pool. Behind the waterfall, you spot a dark opening.",
+                "description": "A magnificent waterfall cascades into a crystal-clear pool. Behind the waterfall, you spot a dark opening. The ground shudders occasionally.",
                 "exits": {"south": "river_bank", "hidden": "secret_cave"},
                 "items": ["shiny_pebble"],
                 "enemy": None
             },
             "secret_cave": {
-                "description": "You're in a hidden cave behind the waterfall. Ancient markings cover the walls.",
+                "description": "You're in a hidden cave behind the waterfall. Ancient markings cover the walls. A massive shape moves in the shadows...",
                 "exits": {"back": "waterfall"},
-                "items": ["treasure_chest"],
-                "enemy": {"name": "Cave Troll", "health": 60, "attack": 15, "defense": 8}
+                "items": ["treasure_chest", "ancient_blade"],
+                "enemy": {"name": "Cave Troll", "health": 60, "attack": 15, "defense": 8, "exp_reward": 50}
             }
         }
         
-        # Weapon stats
+        # Enhanced weapon stats
         self.weapons = {
             "stick": {"attack_bonus": 2},
             "rusty_sword": {"attack_bonus": 5},
@@ -72,6 +74,35 @@ class TextAdventure:
             "berries": {"heal_amount": 10},
             "health_potion": {"heal_amount": 30}
         }
+        
+        # Quest system
+        self.quests = {
+            "find_treasure": {
+                "name": "Find the Hidden Treasure",
+                "description": "Rumors speak of a hidden treasure behind the waterfall. Find it and become rich!",
+                "completed": False,
+                "requirements": {"items": ["treasure_chest"]},
+                "reward": {"score": 100, "exp": 50}
+            },
+            "defeat_troll": {
+                "name": "Defeat the Cave Troll",
+                "description": "A fearsome troll guards the secret cave. Defeat it to claim the treasure!",
+                "completed": False,
+                "requirements": {"enemies": ["Cave Troll"]},
+                "reward": {"score": 75, "exp": 40}
+            },
+            "explore_forest": {
+                "name": "Explore the Dark Forest",
+                "description": "Explore all locations in the forest to uncover its secrets.",
+                "completed": False,
+                "requirements": {"locations": ["forest_entrance", "deep_forest", "river_bank", "abandoned_cabin", "waterfall", "secret_cave"]},
+                "reward": {"score": 50, "exp": 30}
+            }
+        }
+        
+        # Track visited locations
+        self.visited_locations = set()
+        self.defeated_enemies = set()
         
         self.game_running = True
         
@@ -145,6 +176,12 @@ class TextAdventure:
             self.use_item(words[1] if len(words) > 1 else "")
         elif verb in ["flee", "run"]:
             self.flee_combat()
+        elif verb in ["quests", "q"]:
+            self.show_quests()
+        elif verb in ["stats"]:
+            self.show_stats()
+        elif verb in ["read"]:
+            self.read_item(words[1] if len(words) > 1 else "")
         elif verb in ["quit", "exit"]:
             self.game_running = False
         elif verb in ["help", "h"]:
@@ -163,7 +200,9 @@ class TextAdventure:
         if direction in current_location["exits"]:
             new_location = current_location["exits"][direction]
             self.player["location"] = new_location
+            self.visited_locations.add(new_location)
             print(f"You move {direction}.")
+            self.check_quest_progress()
             time.sleep(1)
         else:
             print(f"You can't go {direction} from here.")
@@ -202,10 +241,13 @@ class TextAdventure:
         print("  go [direction] - Move in specified direction")
         print("  take [item] - Pick up an item")
         print("  use [item] - Use an item from inventory")
+        print("  read [item] - Read a readable item")
         print("  attack - Fight enemy in current location")
         print("  flee - Attempt to escape from combat")
         print("  look - Look around current location")
         print("  inventory - Show your inventory")
+        print("  quests - Show your active quests")
+        print("  stats - Show your character statistics")
         print("  help - Show this help message")
         print("  quit - Exit the game")
         print()
@@ -230,7 +272,12 @@ class TextAdventure:
         if enemy["health"] <= 0:
             print(f"You defeated the {enemy['name']}!")
             self.player["score"] += 20
+            # Grant experience
+            if "exp_reward" in enemy:
+                self.gain_experience(enemy["exp_reward"])
+            self.defeated_enemies.add(enemy["name"])
             location["enemy"] = None
+            self.check_quest_progress()
             return
         
         # Enemy attacks back
@@ -306,6 +353,138 @@ class TextAdventure:
                 print("You have been defeated! Game Over.")
                 self.game_running = False
     
+    def gain_experience(self, exp):
+        """Grant experience and handle level ups"""
+        self.player["experience"] += exp
+        print(f"You gained {exp} experience points!")
+        
+        # Check for level up (simple system: 100 exp per level)
+        if self.player["experience"] >= self.player["level"] * 100:
+            self.player["level"] += 1
+            self.player["max_health"] += 10
+            self.player["health"] = self.player["max_health"]
+            self.player["attack"] += 2
+            self.player["defense"] += 1
+            print(f"🎉 Level up! You are now level {self.player['level']}!")
+            print("Your health, attack, and defense have increased!")
+
+    def check_quest_progress(self):
+        """Check and update quest completion status"""
+        for quest_id, quest in self.quests.items():
+            if quest["completed"]:
+                continue
+            
+            requirements_met = True
+            
+            # Check item requirements
+            if "items" in quest["requirements"]:
+                for item in quest["requirements"]["items"]:
+                    if item not in self.player["inventory"]:
+                        requirements_met = False
+                        break
+            
+            # Check enemy requirements
+            if "enemies" in quest["requirements"]:
+                for enemy in quest["requirements"]["enemies"]:
+                    if enemy not in self.defeated_enemies:
+                        requirements_met = False
+                        break
+            
+            # Check location requirements
+            if "locations" in quest["requirements"]:
+                for location in quest["requirements"]["locations"]:
+                    if location not in self.visited_locations:
+                        requirements_met = False
+                        break
+            
+            if requirements_met:
+                self.complete_quest(quest_id)
+
+    def complete_quest(self, quest_id):
+        """Complete a quest and grant rewards"""
+        quest = self.quests[quest_id]
+        quest["completed"] = True
+        
+        reward = quest["reward"]
+        self.player["score"] += reward.get("score", 0)
+        
+        if "exp" in reward:
+            self.gain_experience(reward["exp"])
+        
+        print("🎉 Quest Completed!")
+        print(f"Quest: {quest['name']}")
+        print(f"Reward: {reward.get('score', 0)} points" + 
+              (f", {reward['exp']} EXP" if "exp" in reward else ""))
+        print()
+
+    def show_quests(self):
+        """Display current quests"""
+        print("=== ACTIVE QUESTS ===")
+        has_active_quests = False
+        
+        for quest_id, quest in self.quests.items():
+            if not quest["completed"]:
+                has_active_quests = True
+                print(f"• {quest['name']}")
+                print(f"  {quest['description']}")
+                print(f"  Progress: {self.get_quest_progress(quest_id)}")
+                print()
+        
+        if not has_active_quests:
+            print("No active quests. Explore to find new adventures!")
+        print()
+
+    def get_quest_progress(self, quest_id):
+        """Get progress text for a quest"""
+        quest = self.quests[quest_id]
+        requirements = quest["requirements"]
+        
+        if "items" in requirements:
+            collected = [item for item in requirements["items"] if item in self.player["inventory"]]
+            return f"Items: {len(collected)}/{len(requirements['items'])} collected"
+        
+        elif "enemies" in requirements:
+            defeated = [enemy for enemy in requirements["enemies"] if enemy in self.defeated_enemies]
+            return f"Enemies: {len(defeated)}/{len(requirements['enemies'])} defeated"
+        
+        elif "locations" in requirements:
+            visited = [loc for loc in requirements["locations"] if loc in self.visited_locations]
+            return f"Locations: {len(visited)}/{len(requirements['locations'])} explored"
+        
+        return "In progress"
+
+    def show_stats(self):
+        """Display player statistics"""
+        print("=== PLAYER STATISTICS ===")
+        print(f"Name: {self.player['name']}")
+        print(f"Level: {self.player['level']}")
+        print(f"Experience: {self.player['experience']}/{self.player['level'] * 100}")
+        print(f"Health: {self.player['health']}/{self.player['max_health']}")
+        print(f"Attack: {self.player['attack']}")
+        print(f"Defense: {self.player['defense']}")
+        print(f"Score: {self.player['score']}")
+        print(f"Locations visited: {len(self.visited_locations)}")
+        print(f"Enemies defeated: {len(self.defeated_enemies)}")
+        print()
+
+    def read_item(self, item_name):
+        """Read special items like journals"""
+        if not item_name:
+            print("Read what?")
+            return
+        
+        if item_name not in self.player["inventory"]:
+            print(f"You don't have {item_name} in your inventory.")
+            return
+        
+        if item_name == "old_journal":
+            print("You read the old journal:")
+            print("'Day 23: The cave behind the waterfall holds great treasure,")
+            print("but it is guarded by a fearsome troll. I barely escaped with my life.'")
+            print("'I've hidden the key to the treasure in my old cabin.'")
+            print()
+            # This could trigger a new quest or provide hints
+
     def game_loop(self):
         """Main game loop"""
         self.get_player_name()
