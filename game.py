@@ -107,6 +107,35 @@ class TextAdventure:
         self.visited_locations = set()
         self.defeated_enemies = set()
         
+        # Crafting recipes
+        self.crafting_recipes = {
+            "health_potion": {
+                "ingredients": ["berries", "shiny_pebble"],
+                "result": "health_potion",
+                "description": "Craft a health potion from berries and a shiny pebble"
+            },
+            "improved_sword": {
+                "ingredients": ["stick", "rusty_key", "shiny_pebble"],
+                "result": "rusty_sword",
+                "description": "Craft a rusty sword from a stick, rusty key, and shiny pebble"
+            }
+        }
+        
+        # Special events and triggers
+        self.events = {
+            "found_journal": False,
+            "discovered_cave": False,
+            "troll_awake": True
+        }
+        
+        # Time system
+        self.game_time = 0
+        self.time_of_day = ["Morning", "Afternoon", "Evening", "Night"]
+        
+        # Weather system
+        self.weather_states = ["Clear", "Cloudy", "Foggy", "Rainy"]
+        self.current_weather = "Clear"
+        
         # Game settings
         self.settings = {
             "auto_save": True,
@@ -150,15 +179,29 @@ class TextAdventure:
     def describe_location(self):
         """Display current location description"""
         location = self.locations[self.player["location"]]
+        
+        # Get current time and weather
+        time_period = self.time_of_day[self.game_time % len(self.time_of_day)]
+        
+        print(f"[{time_period}, {self.current_weather}]")
         print(location["description"])
         print()
         
+        # Time/weather specific descriptions
+        if time_period == "Night":
+            print("The darkness makes it harder to see...")
+        elif self.current_weather == "Rainy":
+            print("Rain falls softly around you...")
+        elif self.current_weather == "Foggy":
+            print("A thick fog limits your visibility...")
+        print()
+        
         # Show enemy if present
-        if location.get("enemy"):
+        if location["enemy"]:
             enemy = location["enemy"]
             print(f"⚠️  A {enemy['name']} is here! (Health: {enemy['health']})")
             print()
-
+        
         # Show items in location
         if location["items"]:
             print("You see: " + ", ".join(location["items"]))
@@ -192,6 +235,12 @@ class TextAdventure:
             self.combat(words[1] if len(words) > 1 else "")
         elif verb in ["use"]:
             self.use_item(words[1] if len(words) > 1 else "")
+        elif verb in ["craft", "make"]:
+            self.craft_item(words[1] if len(words) > 1 else "")
+        elif verb in ["recipes"]:
+            self.show_recipes()
+        elif verb in ["wait", "rest"]:
+            self.wait()
         elif verb in ["flee", "run"]:
             self.flee_combat()
         elif verb in ["quests", "q"]:
@@ -269,6 +318,9 @@ class TextAdventure:
         print("  take [item] - Pick up an item")
         print("  use [item] - Use an item from inventory")
         print("  read [item] - Read a readable item")
+        print("  craft [recipe] - Craft an item from ingredients")
+        print("  recipes - Show available crafting recipes")
+        print("  wait - Rest and advance time")
         print("  attack - Fight enemy in current location")
         print("  flee - Attempt to escape from combat")
         print("  look - Look around current location")
@@ -352,6 +404,82 @@ class TextAdventure:
         
         else:
             print(f"You can't use the {item_name} right now.")
+
+    def craft_item(self, item_name):
+        """Craft items from ingredients"""
+        recipe_name = item_name
+        if not recipe_name:
+            print("Craft what? Type 'recipes' to see available recipes.")
+            return
+
+        if recipe_name not in self.crafting_recipes:
+            print(f"Unknown recipe: {recipe_name}")
+            return
+
+        recipe = self.crafting_recipes[recipe_name]
+
+        # Check if player has all ingredients
+        missing_ingredients = []
+        for ingredient in recipe["ingredients"]:
+            if ingredient not in self.player["inventory"]:
+                missing_ingredients.append(ingredient)
+
+        if missing_ingredients:
+            print(f"Missing ingredients: {', '.join(missing_ingredients)}")
+            return
+
+        # Remove ingredients and add result
+        for ingredient in recipe["ingredients"]:
+            try:
+                self.player["inventory"].remove(ingredient)
+            except ValueError:
+                pass
+
+        self.player["inventory"].append(recipe["result"])
+        self.player["score"] += 15
+
+        print(f"You successfully craft a {recipe['result']}!")
+        print(f"Used: {', '.join(recipe['ingredients'])}")
+
+    def show_recipes(self):
+        """Display available crafting recipes"""
+        print("=== CRAFTING RECIPES ===")
+        if not self.crafting_recipes:
+            print("No recipes discovered yet.")
+            return
+
+        for recipe_name, recipe in self.crafting_recipes.items():
+            # Check if player has discovered this recipe
+            has_ingredients = all(ingredient in self.player["inventory"] 
+                                for ingredient in recipe["ingredients"])
+            
+            status = "✓" if has_ingredients else " "
+            print(f"{status} {recipe_name}: {recipe['description']}")
+            print(f"  Ingredients: {', '.join(recipe['ingredients'])}")
+            print(f"  Result: {recipe['result']}")
+            print()
+
+    def wait(self):
+        """Wait to advance time"""
+        self.game_time += 1
+        time_period = self.time_of_day[self.game_time % len(self.time_of_day)]
+        
+        # Random weather change
+        if random.random() < 0.3:
+            self.current_weather = random.choice(self.weather_states)
+        
+        print(f"You rest for a while...")
+        print(f"Time is now {time_period}")
+        print(f"Weather: {self.current_weather}")
+        
+        # Healing while resting
+        if time_period == "Night":
+            heal_amount = 20
+            self.player["health"] = min(self.player["max_health"], 
+                                      self.player["health"] + heal_amount)
+            print(f"You feel rested and heal {heal_amount} health.")
+        
+        input("Press Enter to continue...")
     
     def flee_combat(self):
         """Attempt to flee from combat"""
@@ -496,6 +624,36 @@ class TextAdventure:
         print(f"Locations visited: {len(self.visited_locations)}")
         print(f"Enemies defeated: {len(self.defeated_enemies)}")
         print()
+
+    def update_game_world(self):
+        """Update dynamic game world elements"""
+        # Change weather occasionally
+        if random.random() < 0.1:
+            self.current_weather = random.choice(self.weather_states)
+        
+        # Regenerate enemies occasionally
+        if random.random() < 0.05:
+            self.regenerate_enemies()
+        
+        # Special events based on player progress
+        if "old_journal" in self.player["inventory"] and not self.events["found_journal"]:
+            self.events["found_journal"] = True
+            print("📖 The journal mentions a hidden cave behind the waterfall!")
+            print("Maybe you should check there...")
+            time.sleep(2)
+
+    def regenerate_enemies(self):
+        """Regenerate defeated enemies occasionally"""
+        locations_to_regenerate = ["deep_forest", "abandoned_cabin"]
+        
+        for location_name in locations_to_regenerate:
+            location = self.locations[location_name]
+            if location["enemy"] is None and random.random() < 0.3:
+                # Recreate the original enemy for this location
+                if location_name == "deep_forest":
+                    location["enemy"] = {"name": "Angry Wolf", "health": 30, "attack": 8, "defense": 3, "exp_reward": 15}
+                elif location_name == "abandoned_cabin":
+                    location["enemy"] = {"name": "Giant Spider", "health": 40, "attack": 12, "defense": 5, "exp_reward": 25}
 
     def read_item(self, item_name):
         """Read special items like journals"""
@@ -702,11 +860,13 @@ class TextAdventure:
             command_words = self.get_command()
             self.process_command(command_words)
             
+            # Update game world after each command
+            self.update_game_world()
+            
             # Auto-save periodically
-            if self.settings.get("auto_save") and random.random() < 0.1:  # 10% chance each turn
+            if self.settings["auto_save"] and random.random() < 0.1:
                 self.save_game("autosave.sav")
             
-            # Small delay for better gameplay flow
             time.sleep(0.5)
         
         print("Thanks for playing!")
