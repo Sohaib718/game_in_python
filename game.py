@@ -172,8 +172,11 @@ class TextAdventure:
         print("Welcome to the Text Adventure Game!")
         print("Your journey begins in a mysterious forest...")
         print()
-        self.player["name"] = input("What is your name, adventurer? ").strip()
-        if not self.player["name"]:
+        try:
+            self.player["name"] = input("What is your name, adventurer? ").strip()
+            if not self.player["name"]:
+                self.player["name"] = "Brave Adventurer"
+        except (EOFError, KeyboardInterrupt):
             self.player["name"] = "Brave Adventurer"
     
     def describe_location(self):
@@ -213,8 +216,11 @@ class TextAdventure:
     
     def get_command(self):
         """Get and process player command"""
-        command = input("What would you like to do? ").lower().strip()
-        return command.split()
+        try:
+            command = input("What would you like to do? ").lower().strip()
+            return command.split()
+        except (EOFError, KeyboardInterrupt):
+            return ["quit"]
     
     def process_command(self, words):
         """Process player command"""
