@@ -6,6 +6,9 @@ to help create the initial text adventure game structure and core mechanics.
 import random
 import time
 import os
+import json
+import pickle
+from datetime import datetime
 
 class TextAdventure:
     def __init__(self):
@@ -104,6 +107,21 @@ class TextAdventure:
         self.visited_locations = set()
         self.defeated_enemies = set()
         
+        # Game settings
+        self.settings = {
+            "auto_save": True,
+            "text_speed": "normal",
+            "color_enabled": True,
+            "sound_enabled": False  # Placeholder for future expansion
+        }
+        
+        # Text speeds (delay in seconds)
+        self.text_speeds = {
+            "fast": 0.1,
+            "normal": 0.3,
+            "slow": 0.6
+        }
+
         self.game_running = True
         
     def clear_screen(self):
@@ -182,7 +200,16 @@ class TextAdventure:
             self.show_stats()
         elif verb in ["read"]:
             self.read_item(words[1] if len(words) > 1 else "")
+        elif verb in ["save"]:
+            self.save_game()
+        elif verb in ["load"]:
+            self.show_save_menu()
+        elif verb in ["settings", "options"]:
+            self.show_settings()
         elif verb in ["quit", "exit"]:
+            if self.settings.get("auto_save"):
+                # create an autosave file
+                self.save_game("autosave.sav")
             self.game_running = False
         elif verb in ["help", "h"]:
             self.show_help()
@@ -248,6 +275,9 @@ class TextAdventure:
         print("  inventory - Show your inventory")
         print("  quests - Show your active quests")
         print("  stats - Show your character statistics")
+        print("  save - Save your game progress")
+        print("  load - Load a saved game")
+        print("  settings - Adjust game settings")
         print("  help - Show this help message")
         print("  quit - Exit the game")
         print()
@@ -485,9 +515,184 @@ class TextAdventure:
             print()
             # This could trigger a new quest or provide hints
 
+    def save_game(self, filename=None):
+        """Save game state to file"""
+        if not filename:
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            filename = f"save_{timestamp}.sav"
+        
+        save_data = {
+            "player": self.player,
+            "locations": self.locations,
+            "quests": self.quests,
+            "visited_locations": list(self.visited_locations),
+            "defeated_enemies": list(self.defeated_enemies),
+            "timestamp": datetime.now().isoformat()
+        }
+        
+        try:
+            with open(filename, 'w') as f:
+                json.dump(save_data, f, indent=2)
+            print(f"Game saved successfully as '{filename}'")
+            return True
+        except Exception as e:
+            print(f"Error saving game: {e}")
+            return False
+
+    def load_game(self, filename):
+        """Load game state from file"""
+        try:
+            with open(filename, 'r') as f:
+                save_data = json.load(f)
+            
+            # Restore game state
+            self.player = save_data["player"]
+            self.locations = save_data["locations"]
+            self.quests = save_data["quests"]
+            self.visited_locations = set(save_data["visited_locations"])
+            self.defeated_enemies = set(save_data["defeated_enemies"])
+            
+            print(f"Game loaded successfully from '{filename}'")
+            print(f"Saved on: {save_data['timestamp']}")
+            return True
+        except Exception as e:
+            print(f"Error loading game: {e}")
+            return False
+
+    def list_save_files(self):
+        """List all available save files"""
+        save_files = []
+        for file in os.listdir("."):
+            if file.startswith("save_") and file.endswith(".sav"):
+                save_files.append(file)
+        
+        return sorted(save_files)
+
+    def show_save_menu(self):
+        """Display save/load menu"""
+        while True:
+            self.clear_screen()
+            print("=== SAVE/LOAD MENU ===")
+            print("1. Save Game")
+            print("2. Load Game")
+            print("3. Delete Save")
+            print("4. Back to Game")
+            print()
+            
+            choice = input("Choose an option: ").strip()
+            
+            if choice == "1":
+                filename = input("Save as (leave blank for auto-name): ").strip()
+                self.save_game(filename if filename else None)
+                input("Press Enter to continue...")
+            elif choice == "2":
+                saves = self.list_save_files()
+                if not saves:
+                    print("No save files found.")
+                    input("Press Enter to continue...")
+                    continue
+                
+                print("Available saves:")
+                for i, save in enumerate(saves, 1):
+                    print(f"{i}. {save}")
+                print()
+                
+                try:
+                    choice = int(input("Select save to load: ")) - 1
+                    if 0 <= choice < len(saves):
+                        if self.load_game(saves[choice]):
+                            input("Press Enter to continue...")
+                            return True  # Signal that game was loaded
+                    else:
+                        print("Invalid selection.")
+                except ValueError:
+                    print("Please enter a number.")
+                input("Press Enter to continue...")
+            elif choice == "3":
+                saves = self.list_save_files()
+                if not saves:
+                    print("No save files found.")
+                    input("Press Enter to continue...")
+                    continue
+                
+                print("Available saves:")
+                for i, save in enumerate(saves, 1):
+                    print(f"{i}. {save}")
+                print()
+                
+                try:
+                    choice = int(input("Select save to delete: ")) - 1
+                    if 0 <= choice < len(saves):
+                        os.remove(saves[choice])
+                        print("Save file deleted.")
+                    else:
+                        print("Invalid selection.")
+                except ValueError:
+                    print("Please enter a number.")
+                input("Press Enter to continue...")
+            elif choice == "4":
+                return False
+            else:
+                print("Invalid option.")
+                input("Press Enter to continue...")
+
+    def print_slow(self, text, speed=None):
+        """Print text with typewriter effect"""
+        if speed is None:
+            speed = self.text_speeds.get(self.settings.get("text_speed", "normal"), 0.3)
+        
+        if self.settings.get("text_speed") == "fast":
+            print(text)
+            return
+        
+        for char in text:
+            print(char, end='', flush=True)
+            time.sleep(speed)
+        print()
+
+    def show_settings(self):
+        """Display and modify game settings"""
+        while True:
+            self.clear_screen()
+            print("=== GAME SETTINGS ===")
+            print(f"1. Auto-save: {'ON' if self.settings['auto_save'] else 'OFF'}")
+            print(f"2. Text speed: {self.settings['text_speed'].upper()}")
+            print(f"3. Color display: {'ON' if self.settings['color_enabled'] else 'OFF'}")
+            print("4. Back to Game")
+            print()
+            
+            choice = input("Choose an option: ").strip()
+            
+            if choice == "1":
+                self.settings["auto_save"] = not self.settings["auto_save"]
+                print(f"Auto-save turned {'ON' if self.settings['auto_save'] else 'OFF'}")
+                input("Press Enter to continue...")
+            elif choice == "2":
+                speeds = list(self.text_speeds.keys())
+                current_index = speeds.index(self.settings["text_speed"]) if self.settings["text_speed"] in speeds else 0
+                next_index = (current_index + 1) % len(speeds)
+                self.settings["text_speed"] = speeds[next_index]
+                print(f"Text speed set to {self.settings['text_speed'].upper()}")
+                input("Press Enter to continue...")
+            elif choice == "3":
+                self.settings["color_enabled"] = not self.settings["color_enabled"]
+                print(f"Color display turned {'ON' if self.settings['color_enabled'] else 'OFF'}")
+                input("Press Enter to continue...")
+            elif choice == "4":
+                return
+            else:
+                print("Invalid option.")
+                input("Press Enter to continue...")
+
     def game_loop(self):
         """Main game loop"""
         self.get_player_name()
+        
+        # Auto-load if available
+        if os.path.exists("autosave.sav"):
+            response = input("Found autosave. Load it? (y/n): ").lower().strip()
+            if response in ['y', 'yes']:
+                self.load_game("autosave.sav")
         
         while self.game_running:
             self.clear_screen()
@@ -496,6 +701,10 @@ class TextAdventure:
             
             command_words = self.get_command()
             self.process_command(command_words)
+            
+            # Auto-save periodically
+            if self.settings.get("auto_save") and random.random() < 0.1:  # 10% chance each turn
+                self.save_game("autosave.sav")
             
             # Small delay for better gameplay flow
             time.sleep(0.5)
